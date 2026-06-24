@@ -62,9 +62,7 @@ import SwiftUI
       }
   }
 
-  // Reusable labeled text field - used by Login, Sign Up, and every
-  // "Add ..." form in the app. This MUST be in the project or every
-  // screen that uses it will fail with "Cannot find 'LabeledField'".
+
   struct LabeledField: View {
       let title: String
       @Binding var text: String

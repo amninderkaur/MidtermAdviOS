@@ -6,9 +6,17 @@
 //
 
 import SwiftUI
+import CoreData
 
 struct ToDoListView: View {
     @ObservedObject var appData: AppState
+    @Environment(\.managedObjectContext) var context
+
+    @FetchRequest(
+        entity: Reminders.entity(),
+        sortDescriptors: [NSSortDescriptor(keyPath: \Reminders.dueDate, ascending: true)]
+    ) var reminderEntities: FetchedResults<Reminders>
+
     @State private var showingAddReminder = false
 
     var body: some View {
@@ -16,13 +24,13 @@ struct ToDoListView: View {
             ZStack {
                 AppTheme.background.ignoresSafeArea()
 
-                if appData.reminders.isEmpty {
+                if reminderEntities.isEmpty {
                     emptyState
                 } else {
                     List {
-                        ForEach(appData.reminders) { reminder in
-                            ReminderRow(reminder: reminder) {
-                                toggle(reminder)
+                        ForEach(reminderEntities) { entity in
+                            ReminderRow(entity: entity) {
+                                toggleDone(entity)
                             }
                             .listRowBackground(AppTheme.background)
                             .listRowSeparator(.hidden)
@@ -64,47 +72,53 @@ struct ToDoListView: View {
         }
     }
 
-    private func toggle(_ reminder: Reminder) {
-        if let index = appData.reminders.firstIndex(of: reminder) {
-            appData.reminders[index].isDone.toggle()
-        }
+    private func toggleDone(_ entity: Reminders) {
+        entity.isDone.toggle()
+        PersistenceController.shared.save()
     }
 
     private func delete(at offsets: IndexSet) {
-        appData.reminders.remove(atOffsets: offsets)
+        for index in offsets {
+            context.delete(reminderEntities[index])
+        }
+        PersistenceController.shared.save()
     }
 }
 
+// Row now reads from ReminderEntity (the Core Data object)
+// instead of the plain Reminder struct.
 struct ReminderRow: View {
-    let reminder: Reminder
+    let entity: Reminders
     let onToggle: () -> Void
 
     var body: some View {
         HStack(spacing: 14) {
             Button(action: onToggle) {
-                Image(systemName: reminder.isDone ? "checkmark.circle.fill" : "circle")
-                    .foregroundColor(reminder.isDone ? AppTheme.accentGreen : AppTheme.textSecondary)
+                Image(systemName: entity.isDone ? "checkmark.circle.fill" : "circle")
+                    .foregroundColor(entity.isDone ? AppTheme.accentGreen : AppTheme.textSecondary)
                     .font(.title3)
             }
             .buttonStyle(.plain)
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(reminder.title)
+                Text(entity.title ?? "")
                     .foregroundColor(AppTheme.textPrimary)
-                    .strikethrough(reminder.isDone)
+                    .strikethrough(entity.isDone)
                     .font(.system(size: 16, weight: .semibold))
-                Text(reminder.notes)
+                Text(entity.notes ?? "")
                     .foregroundColor(AppTheme.textSecondary)
                     .font(.footnote)
-                Text(reminder.dueDate, style: .time)
-                    .foregroundColor(AppTheme.textSecondary)
-                    .font(.caption)
+                if let date = entity.dueDate {
+                    Text(date, style: .time)
+                        .foregroundColor(AppTheme.textSecondary)
+                        .font(.caption)
+                }
             }
 
             Spacer()
 
             Circle()
-                .fill(reminder.priority.color)
+                .fill(Priority(rawValue: entity.priority ?? "Medium")?.color ?? AppTheme.accentOrange)
                 .frame(width: 10, height: 10)
         }
         .cardStyle()
@@ -113,4 +127,5 @@ struct ReminderRow: View {
 
 #Preview {
     ToDoListView(appData: AppState())
+        .environment(\.managedObjectContext, PersistenceController.shared.container.viewContext)
 }

@@ -9,10 +9,13 @@ import SwiftUI
 
 @main
 struct MidtermApp: App {
+    let persistenceController = PersistenceController.shared
+
     var body: some Scene {
         WindowGroup {
             RootView()
-                .preferredColorScheme(.dark)
+                .environment(\.managedObjectContext, persistenceController.container.viewContext)
         }
     }
 }
+

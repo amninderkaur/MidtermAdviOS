@@ -6,9 +6,11 @@
 //
 
 import SwiftUI
+import CoreData
 
 struct AddEventView: View {
     @Environment(\.presentationMode) var presentationMode
+    @Environment(\.managedObjectContext) var context
     @ObservedObject var appData: AppState
     let initialDate: Date
 
@@ -32,11 +34,9 @@ struct AddEventView: View {
                     TextField("Event title", text: $title)
                     TextField("Location", text: $location)
                 }
-
                 Section(header: Text("When")) {
                     DatePicker("Date & time", selection: $date)
                 }
-
                 Section(header: Text("Tag")) {
                     Picker("Tag", selection: $tag) {
                         ForEach(EventTag.allCases) { t in
@@ -61,12 +61,18 @@ struct AddEventView: View {
     }
 
     private func saveEvent() {
-        let event = CalendarEvent(title: title, location: location, date: date, tag: tag)
-        appData.addEvent(event)
+        let newEvent = Events(context: context)
+        newEvent.id = UUID()
+        newEvent.title = title
+        newEvent.location = location
+        newEvent.date = date
+        newEvent.tag = tag.rawValue
+        PersistenceController.shared.save()
         presentationMode.wrappedValue.dismiss()
     }
 }
 
 #Preview {
     AddEventView(appData: AppState(), initialDate: .now)
+        .environment(\.managedObjectContext, PersistenceController.shared.container.viewContext)
 }

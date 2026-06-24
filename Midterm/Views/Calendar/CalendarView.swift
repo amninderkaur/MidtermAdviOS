@@ -6,23 +6,26 @@
 //
 
 import SwiftUI
+import CoreData
 
 struct CalendarView: View {
     @ObservedObject var appData: AppState
+    @Environment(\.managedObjectContext) var context
     @State private var selectedDate: Date = .now
     @State private var showingAddEvent = false
 
+    @FetchRequest(
+        entity: Events.entity(),
+        sortDescriptors: [NSSortDescriptor(keyPath: \Events.date, ascending: true)]
+    ) var eventEntities: FetchedResults<Events>
+
     private let calendar = Calendar.current
 
-    private var weekDates: [Date] {
-        let start = calendar.date(byAdding: .day, value: -3, to: .now) ?? .now
-        return (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
-    }
-
-    private var eventsForSelectedDay: [CalendarEvent] {
-        appData.events
-            .filter { calendar.isDate($0.date, inSameDayAs: selectedDate) }
-            .sorted { $0.date < $1.date }
+    private var eventsForSelectedDay: [Events] {
+        eventEntities.filter {
+            guard let date = $0.date else { return false }
+            return calendar.isDate(date, inSameDayAs: selectedDate)
+        }
     }
 
     var body: some View {
@@ -45,8 +48,8 @@ struct CalendarView: View {
                         Spacer()
                     } else {
                         List {
-                            ForEach(eventsForSelectedDay) { event in
-                                EventRow(event: event)
+                            ForEach(eventsForSelectedDay) { entity in
+                                EventRow(entity: entity)
                                     .listRowBackground(AppTheme.background)
                                     .listRowSeparator(.hidden)
                             }
@@ -97,47 +100,52 @@ struct CalendarView: View {
         .padding(.vertical, 12)
     }
 
+    private var weekDates: [Date] {
+        let start = calendar.date(byAdding: .day, value: -3, to: .now) ?? .now
+        return (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
+    }
+
     private static let dayFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "EEE"
-        return f
+        let f = DateFormatter(); f.dateFormat = "EEE"; return f
     }()
     private static let numberFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "d"
-        return f
+        let f = DateFormatter(); f.dateFormat = "d"; return f
     }()
 
     private func delete(at offsets: IndexSet) {
-        let idsToDelete = offsets.map { eventsForSelectedDay[$0].id }
-        appData.events.removeAll { idsToDelete.contains($0.id) }
+        for index in offsets {
+            context.delete(eventsForSelectedDay[index])
+        }
+        PersistenceController.shared.save()
     }
 }
 
 struct EventRow: View {
-    let event: CalendarEvent
+    let entity: Events
 
     var body: some View {
         HStack(spacing: 14) {
             Rectangle()
-                .fill(event.tag.color)
+                .fill(EventTag(rawValue: entity.tag ?? "Work")?.color ?? AppTheme.accentBlue)
                 .frame(width: 4)
                 .cornerRadius(2)
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(event.title)
+                Text(entity.title ?? "")
                     .foregroundColor(AppTheme.textPrimary)
                     .font(.system(size: 16, weight: .semibold))
-                Label(event.location, systemImage: "mappin.and.ellipse")
+                Label(entity.location ?? "", systemImage: "mappin.and.ellipse")
                     .foregroundColor(AppTheme.textSecondary)
                     .font(.footnote)
             }
 
             Spacer()
 
-            Text(event.date, style: .time)
-                .foregroundColor(AppTheme.textSecondary)
-                .font(.caption)
+            if let date = entity.date {
+                Text(date, style: .time)
+                    .foregroundColor(AppTheme.textSecondary)
+                    .font(.caption)
+            }
         }
         .cardStyle()
     }
@@ -145,4 +153,5 @@ struct EventRow: View {
 
 #Preview {
     CalendarView(appData: AppState())
+        .environment(\.managedObjectContext, PersistenceController.shared.container.viewContext)
 }

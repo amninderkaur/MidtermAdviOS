@@ -6,11 +6,21 @@
 //
 
 import SwiftUI
+import CoreData
 
 struct SettingsView: View {
     @ObservedObject var appData: AppState
     let onLogOut: () -> Void
     @State private var showingLogOutAlert = false
+
+    @FetchRequest(entity: Reminders.entity(), sortDescriptors: [])
+    var reminderEntities: FetchedResults<Reminders>
+
+    @FetchRequest(entity: Events.entity(), sortDescriptors: [])
+    var eventEntities: FetchedResults<Events>
+
+    @FetchRequest(entity: Transactions.entity(), sortDescriptors: [])
+    var transactionEntities: FetchedResults<Transactions>
 
     var body: some View {
         NavigationView {
@@ -48,17 +58,17 @@ struct SettingsView: View {
                     HStack {
                         Text("Reminders")
                         Spacer()
-                        Text("\(appData.reminders.count)").foregroundColor(AppTheme.textSecondary)
+                        Text("\(reminderEntities.count)").foregroundColor(AppTheme.textSecondary)
                     }
                     HStack {
                         Text("Events")
                         Spacer()
-                        Text("\(appData.events.count)").foregroundColor(AppTheme.textSecondary)
+                        Text("\(eventEntities.count)").foregroundColor(AppTheme.textSecondary)
                     }
                     HStack {
                         Text("Transactions")
                         Spacer()
-                        Text("\(appData.transactions.count)").foregroundColor(AppTheme.textSecondary)
+                        Text("\(transactionEntities.count)").foregroundColor(AppTheme.textSecondary)
                     }
                 }
                 .listRowBackground(AppTheme.card)
@@ -92,5 +102,5 @@ struct SettingsView: View {
 
 #Preview {
     SettingsView(appData: AppState(), onLogOut: {})
+        .environment(\.managedObjectContext, PersistenceController.shared.container.viewContext)
 }
-
